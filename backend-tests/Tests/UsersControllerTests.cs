@@ -2,10 +2,12 @@
 using FluentAssertions;
 using System.Net;
 using System.Net.Http.Json;
-using CRM_ERP_UNID_TESTS;
+using System.Text.Json;
+using CRM_ERP_UNID_TESTS.TestsModels;
 using CRM_ERP_UNID_TESTS.Dtos;
 using CRM_ERP_UNID_TESTS.TestsBase;
 using CRM_ERP_UNID.Constants;
+using CRM_ERP_UNID.Data.Models;
 
 [Collection("Tests")]
 public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
@@ -27,12 +29,12 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
                 {
                     new DoubleBasicStructureDto
                     {
-                        ValidValue = Models.Users.Admin.UserUserName,
+                        ValidValue = Models.Users.Admin.userName,
                         FieldName = "username"  
                     },
                     new DoubleBasicStructureDto
                     {
-                        ValidValue = Models.Users.Admin.UserId.ToString(),
+                        ValidValue = Models.Users.Admin.id.ToString(),
                         FieldName = "id"
                     }
                 }
@@ -51,12 +53,12 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
                 {
                     new DoubleBasicStructureDto
                     {
-                        ValidValue = Models.Users.Admin.UserUserName,
+                        ValidValue = Models.Users.Admin.userName,
                         FieldName = "username"
                     },
                     new DoubleBasicStructureDto
                     {
-                        ValidValue = Models.Users.Admin.UserEmail,
+                        ValidValue = Models.Users.Admin.email,
                         FieldName = "email"
                     }
                 }
@@ -67,62 +69,66 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
     
     public class UpdateUserTests : UsersControllerTests
     {
-        public UpdateUserTests(CustomWebApiFactory factory) : base(factory)
-        {
-        }
+        public UpdateUserTests(CustomWebApiFactory factory) : base(factory) { }
 
         public static IEnumerable<object[]> UpdateUserTestData()
         {
             yield return new object[]
             {
-                new UpdateUserDto
+                Models.Users.TestUser.id,
+                new 
                 {
-                    UserId = Models.Users.TestUser.UserId,
-                    UserUserName = "test-updated"
+                    userName = "test-updated"
                 },
                 HttpStatusCode.OK
             };
 
-            // When User does not exist
             yield return new object[]
             {
-                new UpdateUserDto
+                Guid.NewGuid(),
+                new 
                 {
-                    UserId = Guid.NewGuid(),
-                    UserUserName = "TestUserr",
+                    userName = "TestUserr"
                 },
                 HttpStatusCode.NotFound
             };
 
-            // When UserName already exist
             yield return new object[]
             {
-                new UpdateUserDto
+                Models.Users.TestUser.id,
+                new 
                 {
-                    UserId = Models.Users.TestUser.UserId,
-                    UserUserName = "admin"
+                    userName = "admin"
                 },
                 HttpStatusCode.Conflict
             };
 
-            // When Email already exist
             yield return new object[]
             {
-                new UpdateUserDto
+                Models.Users.TestUser.id,
+                new 
                 {
-                    UserId = Models.Users.TestUser.UserId,
-                    UserEmail = "admin@admin.com"
+                    email = "admin@admin.com"
                 },
                 HttpStatusCode.Conflict
             };
-            
-            // When user has highest priority
+
             yield return new object[]
             {
-                new UpdateUserDto
+                Models.Users.HighestPriorityUser.id,
+                new 
                 {
-                    UserId = Models.Users.HighestPriorityUser.UserId,
-                    UserEmail = "asdsa@gmail.com"
+                    email = "asdsa@gmail.com"
+                },
+                HttpStatusCode.Forbidden
+            };
+
+            yield return new object[]
+            {
+                Models.Users.TestUser2.id,
+                new 
+                {
+                    userName = "test-updated"
                 },
                 HttpStatusCode.Forbidden
             };
@@ -130,15 +136,13 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
 
         [Theory]
         [MemberData(nameof(UpdateUserTestData))]
-        public async Task UpdateUser_ReturnsExpectedResult(UpdateUserDto updateUserDto,
-            HttpStatusCode expectedStatusCode)
+        public async Task UpdateUser_ReturnsExpectedResult(Guid userId, object data, HttpStatusCode expectedStatusCode)
         {
-            var response = await _client.PatchAsJsonAsync($"{Endpoint}/update", updateUserDto);
+            var response = await _client.PatchAsJsonAsync($"{Endpoint}/update/{userId}", data);
             response.StatusCode.Should().Be(expectedStatusCode);
         }
-        
-        
     }
+
 
     public class ChangePasswordTests : UsersControllerTests
     {
@@ -187,14 +191,15 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
         public async Task Activate_Test()
         {
             // Arrange
-            UsersIdsDto usersIdsDto = new UsersIdsDto
+            IdsDto usersIdsDto = new IdsDto
             {
                 Ids = new List<Guid>
                 {
-                    Models.Users.InactiveTestUser.UserId, // Success
-                    Models.Users.TestUser.UserId,
+                    Models.Users.InactiveTestUser.id, // Success
+                    Models.Users.TestUser.id,
                     Guid.NewGuid(),
-                    Models.Users.DeactivateHighestPriorityUser.UserId
+                    Models.Users.DeactivateHighestPriorityUser.id,
+                    Models.Users.TestUser2.id
                 }
             };
             
@@ -202,8 +207,8 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
             var response = await _client.PatchAsJsonAsync($"{Endpoint}/activate", usersIdsDto);
             response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            ResponsesDto<UserResponseStatusDto>? activateUsersResponseDto =
-                await response.Content.ReadFromJsonAsync<ResponsesDto<UserResponseStatusDto>>();
+            ResponsesDto<IdResponseStatusDto>? activateUsersResponseDto =
+                await response.Content.ReadFromJsonAsync<ResponsesDto<IdResponseStatusDto>>();
             
             // Assert
             activateUsersResponseDto.Should().NotBeNull();
@@ -211,6 +216,7 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
             activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotFound).Should().Be(1);
             activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.AlreadyProcessed).Should().Be(1);
             activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotEnoughPriority).Should().Be(1);
+            activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.BranchNotMatched).Should().Be(1);
         }
     }
     
@@ -224,14 +230,15 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
         public async Task Deactivate_Test()
         {
             // Arrange
-            UsersIdsDto usersIdsDto = new UsersIdsDto
+            IdsDto usersIdsDto = new IdsDto
             {
                 Ids = new List<Guid>
                 {
-                    Models.Users.InactiveTestUser.UserId, 
-                    Models.Users.TestUser.UserId, // Success
+                    Models.Users.InactiveTestUser.id, 
+                    Models.Users.TestUser.id, // Success
                     Guid.NewGuid(),
-                    Models.Users.HighestPriorityUser.UserId
+                    Models.Users.HighestPriorityUser.id,
+                    Models.Users.TestUser2.id
                 }
             };
             
@@ -239,8 +246,8 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
             var response = await _client.PatchAsJsonAsync($"{Endpoint}/deactivate", usersIdsDto);
             response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            ResponsesDto<UserResponseStatusDto>? activateUsersResponseDto =
-                await response.Content.ReadFromJsonAsync<ResponsesDto<UserResponseStatusDto>>();
+            ResponsesDto<IdResponseStatusDto>? activateUsersResponseDto =
+                await response.Content.ReadFromJsonAsync<ResponsesDto<IdResponseStatusDto>>();
             
             // Assert
             activateUsersResponseDto.Should().NotBeNull();
@@ -248,6 +255,7 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
             activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotFound).Should().Be(1);
             activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.AlreadyProcessed).Should().Be(1);
             activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotEnoughPriority).Should().Be(1);
+            activateUsersResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.BranchNotMatched).Should().Be(1);
         }
     }
 
@@ -262,14 +270,14 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
             // Returns Ok
             yield return new object[]
             {
-                new CreateUserDto
+                new User
                 {
-                    UserUserName = "test-user-1",
-                    UserFirstName = "Test",
-                    UserLastName = "User",
-                    UserEmail = "test-user-1@test.com",
-                    UserPassword = "123456",
-                    IsActive = true
+                    userName = "test-user-1",
+                    firstName = "Test",
+                    lastName = "User",
+                    email = "test-user-1@test.com",
+                    password = "123456",
+                    isActive = true
                 },
                 HttpStatusCode.OK
             };
@@ -277,14 +285,14 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
             // Returns Conflict for the UserName
             yield return new object[]
             {
-                new CreateUserDto
+                new User
                 {
-                    UserUserName = Models.Users.Admin.UserUserName,
-                    UserFirstName = "Admin",
-                    UserLastName = "User",
-                    UserEmail = "admin@admin.com",
-                    UserPassword = "123456",
-                    IsActive = true
+                    userName = Models.Users.Admin.userName,
+                    firstName = "Admin",
+                    lastName = "User",
+                    email = "admin@admin.com",
+                    password = "123456",
+                    isActive = true
                 },
                 HttpStatusCode.Conflict
             };
@@ -292,14 +300,14 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
             // Returns Conflict for the Email
             yield return new object[]
             {
-                new CreateUserDto
+                new User
                 {
-                    UserUserName = "test-user-11",
-                    UserFirstName = "Test",
-                    UserLastName = "User",
-                    UserEmail = Models.Users.Admin.UserEmail,
-                    UserPassword = "123456",
-                    IsActive = true
+                    userName = "test-user-11",
+                    firstName = "Test",
+                    lastName = "User",
+                    email = Models.Users.Admin.email,
+                    password = "123456",
+                    isActive = true
                 },
                 HttpStatusCode.Conflict
             };
@@ -307,7 +315,7 @@ public class UsersControllerTests : IClassFixture<CustomWebApiFactory>
 
         [Theory]
         [MemberData(nameof(CreateUserTestData))]
-        public async Task CreateUser_ReturnsExpectedResult(CreateUserDto createUserDto,
+        public async Task CreateUser_ReturnsExpectedResult(User createUserDto,
             HttpStatusCode expectedStatusCode)
         {
             var response = await _client.PostAsJsonAsync($"{Endpoint}/create", createUserDto);

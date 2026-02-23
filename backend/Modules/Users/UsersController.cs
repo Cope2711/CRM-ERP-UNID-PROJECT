@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CRM_ERP_UNID.Attributes;
 using CRM_ERP_UNID.Data.Models;
 using CRM_ERP_UNID.Dtos;
@@ -15,12 +16,11 @@ public class UsersController(
     IUsersQueryService _usersQueryService
 ) : ControllerBase
 {
-    [HttpPatch("update")]
-    [PermissionAuthorize("Edit_Content", "Users")]
-    public async Task<ActionResult<UserDto>> UpdateUser([FromBody] UpdateUserDto updateUserDto)
+    [HttpGet("schema")]
+    [PermissionAuthorize("View", "Users")]
+    public IActionResult GetSchema([FromQuery] bool ignoreRequired = false)
     {
-        User user = await _usersManagementService.UpdateAsync(updateUserDto);
-        return Ok(user.ToDto());
+        return Ok(DtoSchemaHelper.GetDtoSchema(typeof(User), ignoreRequired));
     }
 
     [HttpGet("get-by-id")]
@@ -36,14 +36,6 @@ public class UsersController(
     [PermissionAuthorize("View", "Users")]
     public async Task<ActionResult<GetAllResponseDto<User>>> GetAll([FromBody] GetAllDto getAllDto)
     {
-        if (getAllDto.OrderBy != null)
-            CustomValidators.ValidateModelContainsColumnsNames(getAllDto.OrderBy, typeof(User));
-
-        if (getAllDto.Filters != null)
-            CustomValidators.ValidateModelContainsColumnsNames(getAllDto.Filters, typeof(User));
-
-        CustomValidators.ValidateModelContainsColumnsNames(getAllDto.Selects, typeof(User));
-
         GetAllResponseDto<User> getAllResponseDto = await _usersQueryService.GetAll(getAllDto);
 
         return Ok(getAllResponseDto);
@@ -60,15 +52,18 @@ public class UsersController(
 
     [HttpPost("create")]
     [PermissionAuthorize("Create", "Users")]
-    public async Task<ActionResult<UserDto>> CreateUser([FromBody] CreateUserDto createUserDto)
+    public async Task<ActionResult<UserDto>> Create([FromBody] User data)
     {
-        User? user = await _usersManagementService.Create(createUserDto);
+        User user = await _usersManagementService.Create(data);
 
-        if (user == null)
-        {
-            return BadRequest("Some problems ocurred creating the user :(");
-        }
-
+        return Ok(user.ToDto());
+    }
+    
+    [HttpPatch("update/{id}")]
+    [PermissionAuthorize("Edit_Content", "Users")]
+    public async Task<ActionResult<UserDto>> Update(Guid id, [FromBody] JsonElement data)
+    {
+        User user = await _usersManagementService.Update(id, data);
         return Ok(user.ToDto());
     }
 
@@ -87,29 +82,29 @@ public class UsersController(
     }
 
     [HttpPatch("deactivate")]
-    [PermissionAuthorize("Deactivate_User")]
-    public async Task<ActionResult<ResponsesDto<UserResponseStatusDto>>> DeactivateUser(
-        [FromBody] UsersIdsDto usersIdsDto)
+    [PermissionAuthorize("Deactivate", "Users")]
+    public async Task<ActionResult<ResponsesDto<IdResponseStatusDto>>> Deactivate(
+        [FromBody] IdsDto idsDto)
     {
-        ResponsesDto<UserResponseStatusDto> deactivateUsersResponseDto =
-            await _usersManagementService.DeactivateUsersAsync(usersIdsDto);
-        return Ok(deactivateUsersResponseDto);
+        ResponsesDto<IdResponseStatusDto> deactivateResponseDto =
+            await _usersManagementService.Deactivate(idsDto);
+        return Ok(deactivateResponseDto);
     }
 
     [HttpPatch("activate")]
-    [PermissionAuthorize("Activate_User")]
-    public async Task<ActionResult<ResponsesDto<UserResponseStatusDto>>> ActivateUser(
-        [FromBody] UsersIdsDto usersIdsDto)
+    [PermissionAuthorize("Activate", "Users")]
+    public async Task<ActionResult<ResponsesDto<IdResponseStatusDto>>> Activate(
+        [FromBody] IdsDto idsDto)
     {
-        ResponsesDto<UserResponseStatusDto> activateUsersResponseDto =
-            await _usersManagementService.ActivateUsersAsync(usersIdsDto);
-        return Ok(activateUsersResponseDto);
+        ResponsesDto<IdResponseStatusDto> activateResponseDto =
+            await _usersManagementService.Activate(idsDto);
+        return Ok(activateResponseDto);
     }
 
     [HttpPut("change-password")]
     public async Task<ActionResult<UserDto>> ChangePassword([FromBody] ChangePasswordDto changePasswordDto)
     {
-        User user = await _usersManagementService.ChangePasswordAsync(changePasswordDto);
+        User user = await _usersManagementService.ChangePassword(changePasswordDto);
         return Ok(user.ToDto());
     }
 }

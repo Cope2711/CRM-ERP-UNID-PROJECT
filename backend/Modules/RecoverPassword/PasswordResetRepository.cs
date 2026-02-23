@@ -8,7 +8,6 @@ public interface IPasswordResetRepository
 {
     Task<PasswordRecoveryToken?> GetByTokenAndEmailThrowsNotFoundAsync(string token, string email);
     Task AddAsync(PasswordRecoveryToken? passwordReset);
-    Task DeleteAsync(PasswordRecoveryToken? passwordReset);
     Task SaveAsync();
 }
 
@@ -23,17 +22,12 @@ public class PasswordResetRepository : IPasswordResetRepository
     
     public async Task<PasswordRecoveryToken?> GetByTokenAndEmailThrowsNotFoundAsync(string token, string email)
     {
-        return await _context.PasswordRecoveryTokens.FirstOrDefaultAsync(prt => prt.ResetToken == token && prt.User.UserEmail == email);
+        return await _context.PasswordRecoveryTokens.FirstOrDefaultAsync(prt => prt.resetToken == token && prt.User.email == email);
     }
 
     public async Task AddAsync(PasswordRecoveryToken? passwordReset)
     {
         await _context.PasswordRecoveryTokens.AddAsync(passwordReset);
-    }
-    
-    public async Task DeleteAsync(PasswordRecoveryToken? passwordReset)
-    {
-        _context.PasswordRecoveryTokens.Remove(passwordReset);
     }
 
     public async Task SaveAsync()

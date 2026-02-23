@@ -1,4 +1,4 @@
-using CRM_ERP_UNID_TESTS;
+using CRM_ERP_UNID_TESTS.TestsModels;
 using CRM_ERP_UNID_TESTS.Dtos;
 using CRM_ERP_UNID_TESTS.TestsBase;
 
@@ -22,7 +22,7 @@ public class PermissionControllerTests : IClassFixture<CustomWebApiFactory>
                 {
                     new DoubleBasicStructureDto
                     {
-                        ValidValue = Models.Permissions.View.PermissionId.ToString(),
+                        ValidValue = Models.Permissions.View.id.ToString(),
                         FieldName = "id"
                     }
                 }

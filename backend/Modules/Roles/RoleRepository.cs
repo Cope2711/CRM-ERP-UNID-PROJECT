@@ -4,18 +4,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CRM_ERP_UNID.Modules;
 
-public interface IRoleRepository
+public interface IRolesRepository
 {
     void Remove(Role role);
-    void Update(Role role);
     Task SaveChangesAsync();
     void Add(Role role);
+    Task<double?> GetRolePriorityById(Guid roleId);
 }
 
-public class RoleRepository(
+public class RolesRepository(
     AppDbContext _context
-    ) : IRoleRepository
+    ) : IRolesRepository
 {
+    public async Task<double?> GetRolePriorityById(Guid roleId)
+    {
+        return await _context.Roles.Where(r => r.id == roleId)
+            .Select(r => r.priority)
+            .FirstOrDefaultAsync();
+    }
+    
     public void Add(Role role)
     { 
         _context.Roles.Add(role);
@@ -24,11 +31,6 @@ public class RoleRepository(
     public async Task SaveChangesAsync()
     {
         await _context.SaveChangesAsync();
-    }
-    
-    public void Update(Role role)
-    { 
-        _context.Roles.Update(role);
     }
     
     public void Remove(Role role)

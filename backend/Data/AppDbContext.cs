@@ -17,4 +17,17 @@ public class AppDbContext : DbContext
     public DbSet<RefreshToken> RefreshTokens { get; set; }
     public DbSet<Resource> Resources { get; set; }
     public DbSet<UserRole> UsersRoles { get; set; }
+    public DbSet<Brand> Brands { get; set; }
+    public DbSet<Product> Products { get; set; }
+    public DbSet<Inventory> Inventory { get; set; }
+    public DbSet<Branch> Branches { get; set; }
+    public DbSet<UserBranch> UsersBranches { get; set; }
+    public DbSet<Supplier> Suppliers { get; set; }
+    public DbSet<SupplierProduct> SuppliersProducts { get; set; }
+    public DbSet<SupplierBranch> SuppliersBranches { get; set; }
+    public DbSet<Category> Categories { get; set; }
+    public DbSet<ProductCategory> ProductsCategories { get; set; }
+    public DbSet<Sale> Sales { get; set; }
+    public DbSet<SaleDetail> SalesDetails { get; set; }
+
 }

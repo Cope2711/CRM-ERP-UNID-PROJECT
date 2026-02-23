@@ -1,6 +1,8 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using CRM_ERP_UNID.Attributes;
 using CRM_ERP_UNID.Dtos;
+using CRM_ERP_UNID.Helpers;
 
 namespace CRM_ERP_UNID.Data.Models;
 
@@ -8,35 +10,54 @@ namespace CRM_ERP_UNID.Data.Models;
 public class User
 {
     [Key]
-    public Guid UserId { get; set; }
+    [NonModificable]
+    public Guid id { get; set; }
     
     [Required]
+    [MinLength(3)]
     [MaxLength(50)]
-    public string UserUserName { get; set; }
+    [Unique]
+    public string userName { get; set; }
     
     [Required]
+    [MinLength(3)]
     [MaxLength(50)]
-    public string UserFirstName { get; set; }
+    public string firstName { get; set; }
     
     [Required]
+    [MinLength(3)]
     [MaxLength(50)]
 
-    public string UserLastName { get; set; }
+    public string lastName { get; set; }
     
     [Required]
+    [MinLength(3)]
     [MaxLength(100)]
-    public string UserEmail { get; set; }
+    [Unique]
+    public string email { get; set; }
     
     [Required]
+    [MinLength(4)]
     [MaxLength(255)]
-    public string UserPassword { get; set; }
+    [IsPassword]
+    public string password { get; set; }
     
-    [Required]
-    public bool IsActive { get; set; }
+    [NonModificable]
+    public bool isActive { get; set; }
+    
+    [NonModificable]
+    [RelationInfo("roles", "users-roles", new[] { "id", "Role.id", "Role.name", "Role.priority" }, "user.id")]
     public ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
     
-    public DateTime? CreatedDate { get; set; }
-    public DateTime? UpdatedDate { get; set; } 
+    [NonModificable]
+    [RelationInfo("branches", "users-branches", new[] { "id", "Branch.id", "Branch.name" }, "user.id")]
+    public ICollection<UserBranch> UsersBranches { get; set; } = new List<UserBranch>();
+    
+    [NonModificable]
+    public DateTime? createdDate { get; set; }
+    
+    [NonModificable]
+    public DateTime? updatedDate { get; set; } 
 }
 
 public static class UserExtensions
@@ -45,22 +66,17 @@ public static class UserExtensions
     {
         return new UserDto  
         {
-            UserId = user.UserId,
-            UserUserName = user.UserUserName,
-            UserFirstName = user.UserFirstName,
-            UserLastName = user.UserLastName,
-            UserEmail = user.UserEmail,
-            IsActive = user.IsActive,
-            Roles = user.UserRoles.Select(ur => new RoleDto{
-                RoleId = ur.RoleId,
-                RolePriority = ur.Role.RolePriority,
-                RoleName = ur.Role.RoleName
-            }).ToList()
+            id = user.id,
+            userName = user.userName,
+            firstName = user.firstName,
+            lastName = user.lastName,
+            email = user.email,
+            isActive = user.isActive
         };
     }
     
     public static double[] ToUserRolesPriority(this User user)
     {
-        return user.UserRoles.Select(ur => ur.Role.RolePriority).ToArray();
+        return user.UserRoles.Select(ur => ur.Role.priority).ToArray();
     }
 }

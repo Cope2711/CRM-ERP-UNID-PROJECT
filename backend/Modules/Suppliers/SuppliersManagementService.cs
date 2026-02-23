@@ -1,0 +1,113 @@
+using System.Text.Json;
+using CRM_ERP_UNID.Constants;
+using CRM_ERP_UNID.Data.Models;
+using CRM_ERP_UNID.Dtos;
+using CRM_ERP_UNID.Exceptions;
+using CRM_ERP_UNID.Helpers;
+
+namespace CRM_ERP_UNID.Modules;
+
+public class SuppliersManagementService(
+    ISuppliersRepository _suppliersRepository,
+    ISuppliersQueryService _suppliersQueryService,
+    ILogger<SuppliersManagementService> _logger,
+    IHttpContextAccessor _httpContextAccessor,
+    IGenericService<Supplier> _genericService
+    ) : ISuppliersManagementService
+{
+    public async Task<ResponsesDto<IdResponseStatusDto>> Deactivate(IdsDto idsDto)
+    {
+        Guid authenticatedUserId = HttpContextHelper.GetAuthenticatedUserId(_httpContextAccessor);
+        ResponsesDto<IdResponseStatusDto> responseDto = new();
+
+        foreach (Guid id in idsDto.Ids)
+        {
+            Supplier? supplier = await _suppliersQueryService.GetById(id);
+            if (supplier == null)
+            {
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.NotFound,
+                    Fields.Suppliers.id, "Supplier not found");
+                continue;
+            }
+
+            if (!supplier.isActive)
+            {
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.AlreadyProcessed,
+                    Fields.Suppliers.id,
+                    "Supplier was already deactivated");
+                continue;
+            }
+
+            supplier.isActive = false;
+            await _suppliersRepository.SaveChanges();
+
+            responseDto.Success.Add(new IdResponseStatusDto
+            {
+                Id = id,
+                Status = ResponseStatus.Success,
+                Message = "Supplier successfully deactivated"
+            });
+        }
+
+        _logger.LogInformation(
+            "User with Id {authenticatedUserId} processed Deactivate Suppliers request. Response: {responseDto}",
+            authenticatedUserId, responseDto);
+
+        return responseDto;
+    }
+
+    public async Task<ResponsesDto<IdResponseStatusDto>> Activate(IdsDto idsDto)
+    {
+        Guid authenticatedUserId = HttpContextHelper.GetAuthenticatedUserId(_httpContextAccessor);
+        ResponsesDto<IdResponseStatusDto> responseDto = new();
+
+        foreach (Guid id in idsDto.Ids)
+        {
+            Supplier? supplier = await _suppliersQueryService.GetById(id);
+            if (supplier == null)
+            {
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.NotFound,
+                    Fields.Suppliers.id, "Supplier not found");
+                continue;
+            }
+
+            if (supplier.isActive)
+            {
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.AlreadyProcessed,
+                    Fields.Suppliers.id,
+                    "Supplier was already activated");
+                continue;
+            }
+
+            supplier.isActive = true;
+            await _suppliersRepository.SaveChanges();
+
+            responseDto.Success.Add(new IdResponseStatusDto
+            {
+                Id = id,
+                Status = ResponseStatus.Success,
+                Message = "Supplier successfully activated"
+            });
+        }
+
+        _logger.LogInformation(
+            "User with Id {authenticatedUserId} processed Activate Suppliers request. Response: {responseDto}",
+            authenticatedUserId, responseDto);
+
+        return responseDto;
+    }
+    
+    public async Task<Supplier> Create(Supplier data)
+    {
+        return await _genericService.Create(data);
+    }
+
+    public async Task<Supplier> Update(Guid id, JsonElement data)
+    {
+        Supplier supplier = await _suppliersQueryService.GetByIdThrowsNotFoundAsync(id);
+
+        await _genericService.Update(supplier, data);
+
+        return supplier;
+    }
+}

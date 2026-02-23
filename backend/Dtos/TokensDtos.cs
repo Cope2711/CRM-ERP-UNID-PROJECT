@@ -5,14 +5,19 @@ namespace CRM_ERP_UNID.Dtos;
 public class TokenDto
 {
     [Required]
-    public string? Token { get; set; }
+    public string? token { get; set; }
     
     [Required]
-    public string? RefreshToken { get; set; }
+    public string? refreshToken { get; set; }
+    
+    public UserDto? User { get; set; }
 }
 
 public class RefreshTokenEntryDto
 {
-    public string RefreshToken { get; set; } = null!;
-    public string DeviceId { get; set; } = null!;
+    [Required]
+    public required string RefreshToken { get; set; }
+    
+    [Required]
+    public required string DeviceId { get; set; }
 }

@@ -1,5 +1,6 @@
 ﻿using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
+using CRM_ERP_UNID.Attributes;
 using CRM_ERP_UNID.Dtos;
 
 namespace CRM_ERP_UNID.Data.Models;
@@ -8,19 +9,29 @@ namespace CRM_ERP_UNID.Data.Models;
 public class Role
 {
     [Key] 
-    public Guid RoleId { get; set; }
+    [NonModificable]
+    public Guid id { get; set; }
 
-    [Required] 
+    [Required]
+    [MinLength(3)]
     [MaxLength(50)] 
-    public required string RoleName { get; set; }
+    [Unique]
+    public string name { get; set; }
     
     [Required]
-    public required double RolePriority { get; set; }
+    [Range(0, int.MaxValue)]
+    public double priority { get; set; }
     
+    [MinLength(4)]
     [MaxLength(255)] 
-    public string? RoleDescription { get; set; }
+    public string? description { get; set; }
     
+    [NonModificable]
+    [RelationInfo("permissions", "roles-permissions", new []{ "id", "Permission.id", "Permission.name", "Resource.name" }, "role.id")]
     public ICollection<RolePermissionResource> RolesPermissionsResources { get; set; } = new List<RolePermissionResource>();
+    
+    [NonModificable]
+    [RelationInfo("users", "users-roles", new []{ "id", "User.id", "User.userName" }, "role.id")]
     public ICollection<UserRole> UsersRoles { get; set; } = new List<UserRole>();
 }
 
@@ -30,10 +41,10 @@ public static class RoleExtensions
     {
         return new RoleDto
         {
-            RoleId = role.RoleId,
-            RoleName = role.RoleName,
-            RolePriority = role.RolePriority,
-            RoleDescription = role.RoleDescription
+            id = role.id,
+            name = role.name,
+            priority = role.priority,
+            description = role.description
         };
     }
 }

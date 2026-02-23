@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CRM_ERP_UNID.Constants;
 using CRM_ERP_UNID.Data.Models;
 using CRM_ERP_UNID.Dtos;
@@ -13,93 +14,62 @@ public class UsersManagementService(
     IPriorityValidationService _priorityValidationService,
     IMailService _mailService,
     IHttpContextAccessor _httpContextAccessor,
-    ITokenService _tokenService
-) : IUsersManagementService
+    ITokenService _tokenService,
+    IUsersBranchesQueryService _usersBranchesQueryServices,
+    IGenericService<User> _genericService
+    ) : IUsersManagementService
 {
-    public async Task<User?> Create(CreateUserDto createUserDto)
+    public async Task<User> Create(User data)
     {
-        Guid authenticatedUserId = HttpContextHelper.GetAuthenticatedUserId(_httpContextAccessor);
-
-        _logger.LogInformation("User with Id {authenticatedUserId} requested CreateUser with UserName {UserUserName}",
-            authenticatedUserId, createUserDto.UserUserName);
-
-        if (await _usersQueryService.ExistByUserName(createUserDto.UserUserName))
-        {
-            _logger.LogError(
-                "User with Id {authenticatedUserId} requested CreateUser but the user with username {UserUserName} already exists",
-                authenticatedUserId, createUserDto.UserUserName);
-            throw new UniqueConstraintViolationException(
-                message: $"User with username {createUserDto.UserUserName} already exists", field: Fields.Users.UserUserName);
-        }
-
-        if (await _usersQueryService.ExistByEmail(createUserDto.UserEmail))
-        {
-            _logger.LogError(
-                "User with Id {authenticatedUserId} requested CreateUser but the user with email {UserEmail} already exists",
-                authenticatedUserId, createUserDto.UserEmail);
-            throw new UniqueConstraintViolationException(
-                message: $"User with email {createUserDto.UserEmail} already exists", field: Fields.Users.UserEmail);
-        }
-
-        User user = new User
-        {
-            UserUserName = createUserDto.UserUserName,
-            UserFirstName = createUserDto.UserFirstName,
-            UserLastName = createUserDto.UserLastName,
-            UserEmail = createUserDto.UserEmail,
-            UserPassword = HasherHelper.HashString(createUserDto.UserPassword),
-            IsActive = createUserDto.IsActive
-        };
-
-        _usersRepository.Add(user);
-        await _usersRepository.SaveChangesAsync();
-
-        _logger.LogInformation(
-            "User with Id {authenticatedUserId} requested CreateUser and the user was created with Id {CreatedUserId}",
-            authenticatedUserId, user.UserId);
-
-        return user;
+        return await _genericService.Create(data);
     }
 
-    public async Task<ResponsesDto<UserResponseStatusDto>> DeactivateUsersAsync(UsersIdsDto usersIdsDto)
+    public async Task<ResponsesDto<IdResponseStatusDto>> Deactivate(IdsDto idsDto)
     {
         Guid authenticatedUserId = HttpContextHelper.GetAuthenticatedUserId(_httpContextAccessor);
-        ResponsesDto<UserResponseStatusDto> responseDto = new();
+        ResponsesDto<IdResponseStatusDto> responseDto = new();
 
         using var transaction = await _usersRepository.BeginTransactionAsync();
 
         try
         {
-            foreach (Guid id in usersIdsDto.Ids)
+            foreach (Guid id in idsDto.Ids)
             {
                 User? user = await _usersQueryService.GetById(id);
                 if (user == null)
                 {
-                    AddFailedResponseDto(responseDto, id, ResponseStatus.NotFound, Fields.Users.UserId, "User not found");
+                    ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.NotFound, Fields.Users.id, "User not found");
+                    continue;
+                }
+                
+                if (!await _usersBranchesQueryServices.EnsureUserCanModifyUserNotThrows(authenticatedUserId, id))
+                {
+                    ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.BranchNotMatched, Fields.Users.id,
+                        "Not have the permissions to deactivate that user in that branch");
                     continue;
                 }
 
-                if (!user.IsActive)
+                if (!user.isActive)
                 {
-                    AddFailedResponseDto(responseDto, id, ResponseStatus.AlreadyProcessed, Fields.Users.UserId,
+                    ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.AlreadyProcessed, Fields.Users.id,
                         "User was already deactivated");
                     continue;
                 }
 
-                if (authenticatedUserId != user.UserId && !_priorityValidationService.ValidateUserPriority(user))
+                if (authenticatedUserId != user.id && !_priorityValidationService.ValidateUserPriority(user))
                 {
-                    AddFailedResponseDto(responseDto, id, ResponseStatus.NotEnoughPriority, Fields.Users.UserId,
+                    ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.NotEnoughPriority, Fields.Users.id,
                         "Not have enough priority to deactivate that user");
                     continue;
                 }
 
-                user.IsActive = false;
+                user.isActive = false;
                 await _tokenService.RevokeRefreshTokensByUserId(id);
                 await _usersRepository.SaveChangesAsync();
 
-                responseDto.Success.Add(new UserResponseStatusDto
+                responseDto.Success.Add(new IdResponseStatusDto
                 {
-                    UserId = id,
+                    Id = id,
                     Status = ResponseStatus.Success,
                     Message = "User successfully deactivated"
                 });
@@ -122,47 +92,56 @@ public class UsersManagementService(
         }
     }
 
-    public async Task<ResponsesDto<UserResponseStatusDto>> ActivateUsersAsync(UsersIdsDto usersIdsDto)
+    public async Task<ResponsesDto<IdResponseStatusDto>> Activate(IdsDto idsDto)
     {
         Guid authenticatedUserId = HttpContextHelper.GetAuthenticatedUserId(_httpContextAccessor);
-        ResponsesDto<UserResponseStatusDto> responseDto = new();
+        ResponsesDto<IdResponseStatusDto> responseDto = new();
 
         _logger.LogInformation(
             "User with Id {authenticatedUserId} requested ActivateUser for UsersIds {TargetUsersIds}",
-            authenticatedUserId, usersIdsDto.Ids);
+            authenticatedUserId, idsDto.Ids)
+            // ELIMINAR DTOS
+            ;
 
-        foreach (Guid id in usersIdsDto.Ids)
+        foreach (Guid id in idsDto.Ids)
         {
             User? user = await _usersQueryService.GetById(id);
             if (user == null)
             {
-                AddFailedResponseDto(responseDto, id, ResponseStatus.NotFound, Fields.Users.UserId, "User not found");
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.NotFound, Fields.Users.id, "User not found");
                 continue;
             }
-
-            if (user.IsActive)
+            
+            if (!await _usersBranchesQueryServices.EnsureUserCanModifyUserNotThrows(authenticatedUserId, id))
             {
-                AddFailedResponseDto(responseDto, id, ResponseStatus.AlreadyProcessed, Fields.Users.UserId,
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.BranchNotMatched, Fields.Users.id,
+                    "Not have the permissions to activate that user in that branch");
+                continue;
+            }
+            
+            if (user.isActive)
+            {
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.AlreadyProcessed, Fields.Users.id,
                     "User already activated");
                 continue;
             }
 
-            if (authenticatedUserId != user.UserId && !_priorityValidationService.ValidateUserPriority(user))
+            if (authenticatedUserId != user.id && !_priorityValidationService.ValidateUserPriority(user))
             {
-                AddFailedResponseDto(responseDto, id, ResponseStatus.NotEnoughPriority, Fields.Users.UserId,
+                ResponsesHelper.AddFailedResponseDto(responseDto, id, ResponseStatus.NotEnoughPriority, Fields.Users.id,
                     "Not have enough priority to activate that user");
                 continue;
             }
 
-            user.IsActive = true;
+            user.isActive = true;
             await _usersRepository.SaveChangesAsync();
-            responseDto.Success.Add(new UserResponseStatusDto
+            responseDto.Success.Add(new IdResponseStatusDto
             {
-                UserId = id,
+                Id = id,
                 Status = ResponseStatus.Success,
                 Message = "User Activated"
             });
-            await _mailService.SendReactivateAccountMailAsync(user.UserEmail);
+            await _mailService.SendReactivateAccountMailAsync(user.email);
         }
 
         _logger.LogInformation(
@@ -172,7 +151,7 @@ public class UsersManagementService(
         return responseDto;
     }
 
-    public async Task<User> ChangePasswordAsync(ChangePasswordDto changePasswordDto)
+    public async Task<User> ChangePassword(ChangePasswordDto changePasswordDto)
     {
         Guid authenticatedUserId = HttpContextHelper.GetAuthenticatedUserId(_httpContextAccessor);
 
@@ -181,16 +160,16 @@ public class UsersManagementService(
         // Get the user
         User user = await _usersQueryService.GetByIdThrowsNotFoundAsync(authenticatedUserId);
 
-        if (!user.IsActive)
+        if (!user.isActive)
         {
             _logger.LogInformation(
                 "User with Id {authenticatedUserId} requested ChangePassword but the user is already deactivated",
                 authenticatedUserId);
-            throw new BadRequestException(message: "The user is already deactivated.", field: Fields.Users.IsActive);
+            throw new BadRequestException(message: "The user is already deactivated.", field: Fields.Users.isActive);
         }
 
         // Check password
-        if (HasherHelper.VerifyHash(changePasswordDto.ActualPassword, user.UserPassword) == false)
+        if (HasherHelper.VerifyHash(changePasswordDto.ActualPassword, user.password) == false)
         {
             _logger.LogInformation(
                 "User with Id {authenticatedUserId} requested ChangePassword but the actual password is not correct",
@@ -199,10 +178,11 @@ public class UsersManagementService(
         }
 
         // Change password
-        user.UserPassword = HasherHelper.HashString(changePasswordDto.NewPassword);
+        user.password = HasherHelper.HashString(changePasswordDto.NewPassword);
 
         // Save changes
         await _usersRepository.SaveChangesAsync();
+        await _tokenService.RevokeRefreshTokensByUserId(authenticatedUserId);
 
         _logger.LogInformation(
             "User with Id {authenticatedUserId} requested ChangePassword and the password was changed",
@@ -211,54 +191,20 @@ public class UsersManagementService(
         return user;
     }
 
-    public async Task<User> UpdateAsync(UpdateUserDto updateUserDto)
+    public async Task<User> Update(Guid id, JsonElement data)
     {
         Guid authenticatedUserId = HttpContextHelper.GetAuthenticatedUserId(_httpContextAccessor);
 
-        _logger.LogInformation(
-            "User with Id {authenticatedUserId} requested UpdateUser with UserId {TargetUserId}",
-            authenticatedUserId, updateUserDto.UserId);
+        User user = await _usersQueryService.GetByIdThrowsNotFoundAsync(id);
 
-        User user = await _usersQueryService.GetByIdThrowsNotFoundAsync(updateUserDto.UserId);
-
-        if (authenticatedUserId != updateUserDto.UserId)
+        if (authenticatedUserId != id)
+        {
             _priorityValidationService.ValidateUserPriorityThrowsForbiddenException(user);
-
-        bool hasChanges = ModelsHelper.UpdateModel(user, updateUserDto, async (field, value) =>
-        {
-            return field switch
-            {
-                nameof(updateUserDto.UserEmail) => await _usersQueryService.ExistByEmail((string)value),
-                nameof(updateUserDto.UserUserName) => await _usersQueryService.ExistByUserName((string)value),
-                _ => false
-            };
-        });
-
-        if (hasChanges)
-        {
-            _logger.LogInformation(
-                "User with Id {authenticatedUserId} updated User with Id {UpdatedUserId}",
-                authenticatedUserId, user.UserId);
+            await _usersBranchesQueryServices.EnsureUserCanModifyUserThrows(authenticatedUserId, id);
         }
-        else
-        {
-            _logger.LogInformation(
-                "User with Id {authenticatedUserId} requested UpdateUser but no changes were made",
-                authenticatedUserId);
-        }
+
+        await _genericService.Update(user, data);
 
         return user;
-    }
-
-    private void AddFailedResponseDto(ResponsesDto<UserResponseStatusDto> responseDto, Guid id, string status,
-        string field, string message)
-    {
-        responseDto.Failed.Add(new UserResponseStatusDto
-        {
-            UserId = id,
-            Status = status,
-            Field = field,
-            Message = message
-        });
     }
 }

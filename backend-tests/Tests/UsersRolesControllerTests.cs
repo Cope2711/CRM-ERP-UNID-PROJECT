@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
-using CRM_ERP_UNID_TESTS;
+using CRM_ERP_UNID_TESTS.TestsModels;
 using CRM_ERP_UNID.Constants;
 using CRM_ERP_UNID.Dtos;
 using FluentAssertions;
@@ -27,58 +27,66 @@ public class UsersRolesControllerTests : IClassFixture<CustomWebApiFactory>
         [Fact]
         public async Task AssignRoles_ReturnsExpectedResult()
         {
-            UsersAndRolesDtos usersAndRolesDtos = new UsersAndRolesDtos
+            ModelsAndAssignsDtos modelsAndAssignsDtos = new ModelsAndAssignsDtos
             {
-                UserAndRoleId = new List<UserAndRoleIdDto>
+                ModelAssignIds = new List<ModelAssignIdsDto>
                 {
                     // Success - Assigned
-                    new UserAndRoleIdDto
+                    new ModelAssignIdsDto
                     {
-                        UserId = Models.Users.TestUser.UserId,
-                        RoleId = Models.Roles.Guest.RoleId
+                        ModelId = Models.Users.TestUser.id,
+                        AssignId = Models.Roles.Guest.id
                     },
                     
                     // Already assigned
-                    new UserAndRoleIdDto
+                    new ModelAssignIdsDto
                     {
-                        UserId = Models.Users.TestUser.UserId,
-                        RoleId = Models.Roles.User.RoleId
+                        ModelId = Models.Users.TestUser.id,
+                        AssignId = Models.Roles.User.id
                     },
                     
                     // Not found
-                    new UserAndRoleIdDto
+                    new ModelAssignIdsDto
                     {
-                        UserId = Guid.NewGuid(),
-                        RoleId = Models.Roles.User.RoleId
+                        ModelId = Guid.NewGuid(),
+                        AssignId = Models.Roles.User.id
                     },
                     
                     // Not enough priority
-                    new UserAndRoleIdDto
+                    new ModelAssignIdsDto
                     {
-                        UserId = Models.Users.HighestPriorityUser.UserId,
-                        RoleId = Models.Roles.User.RoleId
+                        ModelId = Models.Users.HighestPriorityUser.id,
+                        AssignId = Models.Roles.User.id
                     },
                     
                     // Not enough priority
-                    new UserAndRoleIdDto
+                    new ModelAssignIdsDto
                     {
-                        UserId = Models.Users.InactiveTestUser.UserId,
-                        RoleId = Models.Roles.HighestPriority.RoleId
+                        ModelId = Models.Users.InactiveTestUser.id,
+                        AssignId = Models.Roles.HighestPriority.id
+                    },
+                    
+                    // Not the same branch
+                    new ModelAssignIdsDto
+                    {
+                        ModelId = Models.Users.TestUser2.id,
+                        AssignId = Models.Roles.Guest.id
                     },
                 }
             };
 
-            var response = await _client.PostAsJsonAsync($"{Endpoint}/assign-roles", usersAndRolesDtos);
+            var response = await _client.PostAsJsonAsync($"{Endpoint}/assign", modelsAndAssignsDtos);
             response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            ResponsesDto<UserAndRoleResponseStatusDto>? assignRolesResponseDto =
-                await response.Content.ReadFromJsonAsync<ResponsesDto<UserAndRoleResponseStatusDto>>();
+            ResponsesDto<ModelAndAssignResponseStatusDto>? assignRolesResponseDto =
+                await response.Content.ReadFromJsonAsync<ResponsesDto<ModelAndAssignResponseStatusDto>>();
 
             assignRolesResponseDto.Should().NotBeNull();
             assignRolesResponseDto.Success.Count.Should().Be(1);
             assignRolesResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.AlreadyProcessed).Should().Be(1);
             assignRolesResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotFound).Should().Be(1);
             assignRolesResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotEnoughPriority).Should().Be(2);
+            assignRolesResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.BranchNotMatched).Should().Be(1);
         }
     }
     
@@ -91,48 +99,33 @@ public class UsersRolesControllerTests : IClassFixture<CustomWebApiFactory>
         [Fact]
         public async Task RevokeRoles_ReturnsExpectedResult()
         {
-            UsersAndRolesDtos usersAndRolesDtos = new UsersAndRolesDtos
+            IdsDto idsDto = new IdsDto
             {
-                UserAndRoleId = new List<UserAndRoleIdDto>
+                Ids = new List<Guid>
                 {
-                    // Success - Revoked
-                    new UserAndRoleIdDto
-                    {
-                        UserId = Models.Users.TestUser.UserId,
-                        RoleId = Models.Roles.User.RoleId
-                    },
-                    
-                    // Not found
-                    new UserAndRoleIdDto
-                    {
-                        UserId = Guid.NewGuid(),
-                        RoleId = Models.Roles.User.RoleId
-                    },
-                    
-                    // Not enough priority
-                    new UserAndRoleIdDto
-                    {
-                        UserId = Models.Users.HighestPriorityUser.UserId,
-                        RoleId = Models.Roles.HighestPriority.RoleId
-                    }
+                    Models.UsersRoles.TestUserRoleUser.id, // Success - Revoked
+                    Guid.NewGuid(), // Not found
+                    Models.UsersRoles.HighestPriorityUserRoleHighestPriority.id, // Not enough priority
+                    Models.UsersRoles.TestUser2RoleUser.id, // Not the same branch
                 }
             };
 
-            var request = new HttpRequestMessage(HttpMethod.Delete, $"{Endpoint}/revoke-roles")
+            var request = new HttpRequestMessage(HttpMethod.Delete, $"{Endpoint}/revoke")
             {
-                Content = new StringContent(JsonConvert.SerializeObject(usersAndRolesDtos), Encoding.UTF8, "application/json")
+                Content = new StringContent(JsonConvert.SerializeObject(idsDto), Encoding.UTF8, "application/json")
             };
 
             var response = await _client.SendAsync(request);            
             response.StatusCode.Should().Be(HttpStatusCode.OK);
 
-            ResponsesDto<UserAndRoleResponseStatusDto>? revokeRolesResponseDto =
-                await response.Content.ReadFromJsonAsync<ResponsesDto<UserAndRoleResponseStatusDto>>();
+            ResponsesDto<IdResponseStatusDto>? revokeRolesResponseDto =
+                await response.Content.ReadFromJsonAsync<ResponsesDto<IdResponseStatusDto>>();
 
             revokeRolesResponseDto.Should().NotBeNull();
             revokeRolesResponseDto.Success.Count.Should().Be(1);
             revokeRolesResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotFound).Should().Be(1);
             revokeRolesResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.NotEnoughPriority).Should().Be(1);
+            revokeRolesResponseDto.Failed.Count(aur => aur.Status == ResponseStatus.BranchNotMatched).Should().Be(1);
         }
     }
 }

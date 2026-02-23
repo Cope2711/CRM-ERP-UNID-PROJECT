@@ -1,4 +1,5 @@
-﻿using CRM_ERP_UNID.Attributes;
+﻿using System.Text.Json;
+using CRM_ERP_UNID.Attributes;
 using CRM_ERP_UNID.Data.Models;
 using CRM_ERP_UNID.Dtos;
 using CRM_ERP_UNID.Helpers;
@@ -15,19 +16,18 @@ public class RoleController(
     IRolesQueryService _rolesQueryService
 ) : ControllerBase
 {
-    [HttpPatch("update")]
-    [PermissionAuthorize("Edit_Content", "Roles")]
-    public async Task<ActionResult<RoleDto>> Update([FromBody] UpdateRoleDto updateRoleDto)
+    [HttpGet("schema")]
+    [PermissionAuthorize("View", "Roles")]
+    public IActionResult GetSchema([FromQuery] bool ignoreRequired = false)
     {
-        Role role = await _rolesManagementService.UpdateAsync(updateRoleDto);
-        return Ok(role.ToDto());
+        return Ok(DtoSchemaHelper.GetDtoSchema(typeof(Role), ignoreRequired));
     }
 
     [HttpGet("get-by-id")]
     [PermissionAuthorize("View", "Roles")]
     public async Task<ActionResult<RoleDto>> GetById([FromQuery] Guid id)
     {
-        Role role = await _rolesQueryService.GetByIdThrowsNotFoundAsync(id);
+        Role role = await _rolesQueryService.GetByIdThrowsNotFound(id);
 
         return Ok(role.ToDto());
     }
@@ -36,7 +36,7 @@ public class RoleController(
     [PermissionAuthorize("View", "Roles")]
     public async Task<ActionResult<RoleDto>> GetByName([FromQuery] string rolename)
     {
-        Role role = await _rolesQueryService.GetByNameThrowsNotFoundAsync(rolename);
+        Role role = await _rolesQueryService.GetByNameThrowsNotFound(rolename);
 
         return Ok(role.ToDto());
     }
@@ -45,23 +45,25 @@ public class RoleController(
     [PermissionAuthorize("View", "Roles")]
     public async Task<ActionResult<GetAllResponseDto<Role>>> GetAll([FromBody] GetAllDto getAllDto)
     {
-        if (getAllDto.OrderBy != null)
-            CustomValidators.ValidateModelContainsColumnsNames(getAllDto.OrderBy, typeof(Role));
-
-        if (getAllDto.Filters != null)
-            CustomValidators.ValidateModelContainsColumnsNames(getAllDto.Filters, typeof(Role));
-
-        GetAllResponseDto<Role> getAllResponseDto = await _rolesQueryService.GetAllAsync(getAllDto);
+        GetAllResponseDto<Role> getAllResponseDto = await _rolesQueryService.GetAll(getAllDto);
 
         return Ok(getAllResponseDto);
     }
 
     [HttpPost("create")]
     [PermissionAuthorize("Create", "Roles")]
-    public async Task<ActionResult<RoleDto>> CreateRole([FromBody] CreateRoleDto createRoleDto)
+    public async Task<ActionResult<RoleDto>> CreateRole([FromBody] Role data)
     {
-        Role newRole = await _rolesManagementService.CreateRoleAsync(createRoleDto);
-        return CreatedAtAction(nameof(GetAll), new { id = newRole.RoleId }, newRole);
+        Role role = await _rolesManagementService.Create(data);
+        return Ok(role);
+    }
+    
+    [HttpPatch("update/{id}")]
+    [PermissionAuthorize("Edit_Content", "Roles")]
+    public async Task<ActionResult<RoleDto>> Update(Guid id, [FromBody] JsonElement data)
+    {
+        Role role = await _rolesManagementService.Update(id, data);
+        return Ok(role.ToDto());
     }
 
     [HttpDelete("delete-by-id")]

@@ -67,3 +67,40 @@ public class ResponseStatusDto
     public string? Message { get; set; }
     public string? Field { get; set; }
 }
+
+public class IdResponseStatusDto : ResponseStatusDto
+{
+    [Required]
+    [RangeListLength(1, 50)]
+    public required Guid Id { get; set; }
+}
+
+public class IdsDto
+{
+    [Required]
+    [RangeListLength(1, 50)]
+    public required List<Guid> Ids { get; set; }
+}
+
+public class ModelsAndAssignsDtos
+{
+    [Required]
+    [RangeListLength(1, 50)]
+    public required List<ModelAssignIdsDto> ModelAssignIds { get; set; }
+}
+
+public class ModelAssignIdsDto
+{
+    [Required]
+    [GuidNotEmpty]
+    public required Guid ModelId { get; set; }
+    
+    [Required]
+    [GuidNotEmpty]
+    public required Guid AssignId { get; set; }
+}
+
+public class ModelAndAssignResponseStatusDto : ResponseStatusDto
+{
+    public required ModelAssignIdsDto ModelAssignIds { get; set; }
+}
